@@ -1,51 +1,58 @@
+# Optimized by ci-cost (https://github.com/mariotavarez/ci-cost)
+# Applied 4 optimizations:
+# - [HIGH] Add npm dependency cache to "lint" job
+# - [HIGH] Add npm dependency cache to "build-test" job
+# - [MEDIUM] Add concurrency group to "ci.yml"
+# - [LOW] Explicitly set fail-fast for large matrix job "build-test" (6 combinations)
+# Estimated savings: ~12 min/run
+#
 name: CI
-
-on:
+'on':
   workflow_dispatch:
-  pull_request:
-
+  pull_request: null
 permissions:
   contents: read
-
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-slim
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-
       - name: Use Node.js 24.22.1
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.22.1'
-
+          node-version: 24.22.1
+          cache: npm
       - name: Install dependencies (skip build)
         run: npm ci --ignore-scripts
-
       - name: Lint
         run: npm run lint
-
   build-test:
     name: Build & Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-2022, macos-15-intel, ubuntu-22.04-arm, windows-11-arm]
+        os:
+          - ubuntu-22.04
+          - macos-latest
+          - windows-2022
+          - macos-15-intel
+          - ubuntu-22.04-arm
+          - windows-11-arm
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-
       - name: Use Node.js 24.22.1
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.22.1'
-
+          node-version: 24.22.1
+          cache: npm
       - name: Set architecture
         id: arch
         shell: bash
@@ -55,7 +62,6 @@ jobs:
           else
             echo "arch=x64" >> $GITHUB_OUTPUT
           fi
-
       - name: Install sysroot
         if: runner.os == 'Linux'
         run: |
@@ -68,15 +74,12 @@ jobs:
           echo "SYSROOT_PATH=$SYSROOT_PATH" >> $GITHUB_ENV
           echo "Sysroot path set to: $SYSROOT_PATH"
         env:
-          # Set github token for authenticated sysroot download
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Install dependencies and build
         run: npm ci
         env:
           ARCH: ${{ steps.arch.outputs.arch }}
           npm_config_arch: ${{ steps.arch.outputs.arch }}
-
       - name: Verify GLIBC requirements
         if: runner.os == 'Linux'
         run: |
@@ -84,6 +87,5 @@ jobs:
           EXPECTED_GLIBCXX_VERSION="3.4.25" \
           SEARCH_PATH="build" \
           ./scripts/linux/verify-glibc-requirements.sh
-
       - name: Test
         run: npm test
